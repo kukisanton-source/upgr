@@ -1,143 +1,52 @@
 "use client";
+import React,{useEffect,useMemo,useState} from "react";
 
-import { useEffect, useMemo, useState } from "react";
-import { ArrowDownUp, ArrowRight, Bell, ChevronDown, CircleHelp, Flame, Grid2X2, History, Home, Search, ShieldCheck, Sparkles, UserRound, Wallet, Zap, X } from "lucide-react";
+type Item={id:string;name:string;type:string;rarity:string;price:number;color:string};
+type Owned=Item&{uid:string};
+type Log={id:string;date:string;from:string;to:string;chance:number;success:boolean};
+const ITEMS:Item[]=[
+{id:"1",name:"AK-47 | Slate",type:"Rifle",rarity:"Restricted",price:420,color:"#68717d"},
+{id:"2",name:"AWP | Atheris",type:"Sniper",rarity:"Restricted",price:560,color:"#42a875"},
+{id:"3",name:"M4A1-S | Decimator",type:"Rifle",rarity:"Classified",price:890,color:"#c451a0"},
+{id:"4",name:"USP-S | Cortex",type:"Pistol",rarity:"Classified",price:740,color:"#d98b6b"},
+{id:"5",name:"Glock-18 | Vogue",type:"Pistol",rarity:"Classified",price:680,color:"#d78da2"},
+{id:"6",name:"Desert Eagle | Mecha Industries",type:"Pistol",rarity:"Classified",price:1050,color:"#b7c1c7"},
+{id:"7",name:"Karambit | Doppler",type:"Knife",rarity:"Covert",price:6800,color:"#9570ed"},
+{id:"8",name:"Butterfly Knife | Fade",type:"Knife",rarity:"Covert",price:12400,color:"#e9a45f"},
+{id:"9",name:"M4A4 | The Emperor",type:"Rifle",rarity:"Covert",price:3900,color:"#d3ae58"},
+{id:"10",name:"AK-47 | Neon Rider",type:"Rifle",rarity:"Covert",price:2800,color:"#dc5ba8"},
+{id:"11",name:"P250 | See Ya Later",type:"Pistol",rarity:"Classified",price:510,color:"#d5a34b"},
+{id:"12",name:"Five-SeveN | Hyper Beast",type:"Pistol",rarity:"Covert",price:2200,color:"#4dbb8b"}];
+const initial:Owned[]= ["1","2","4","5","11"].map((id,i)=>({...ITEMS.find(x=>x.id===id)!,uid:`start-${i}`}));
+const fmt=(n:number)=>`${Math.round(n).toLocaleString("ru-RU")} MC`;
+const id=()=>`${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
+const rarityColor:Record<string,string>={Consumer:"#aab4bd",Industrial:"#75a9d8","Mil-Spec":"#4d8ee8",Restricted:"#9c69dc",Classified:"#d454b8",Covert:"#e45361"};
 
-type Skin = { id: number; name: string; weapon: string; rarity: string; price: number; tone: string };
-const skins: Skin[] = [
-  { id: 1, name: "Dragon Lore", weapon: "AWP", rarity: "Тайное", price: 1280, tone: "gold" },
-  { id: 2, name: "Fade", weapon: "Glock-18", rarity: "Тайное", price: 420, tone: "pink" },
-  { id: 3, name: "Printstream", weapon: "M4A1-S", rarity: "Тайное", price: 185, tone: "silver" },
-  { id: 4, name: "Doppler", weapon: "Karambit", rarity: "Тайное", price: 960, tone: "purple" },
-  { id: 5, name: "Asiimov", weapon: "AWP", rarity: "Засекреченное", price: 95, tone: "orange" },
-  { id: 6, name: "Vulcan", weapon: "AK-47", rarity: "Тайное", price: 310, tone: "blue" },
-  { id: 7, name: "Redline", weapon: "AK-47", rarity: "Засекреченное", price: 68, tone: "red" },
-  { id: 8, name: "Neo-Noir", weapon: "AWP", rarity: "Тайное", price: 112, tone: "violet" },
-  { id: 9, name: "Mecha Industries", weapon: "M4A1-S", rarity: "Засекреченное", price: 54, tone: "white" },
-  { id: 10, name: "Nightwish", weapon: "AK-47", rarity: "Тайное", price: 145, tone: "teal" },
-  { id: 11, name: "Hyper Beast", weapon: "AWP", rarity: "Тайное", price: 225, tone: "beast" },
-  { id: 12, name: "Tiger Tooth", weapon: "Karambit", rarity: "Тайное", price: 740, tone: "tiger" }
-];
-const money = (n: number) => `${n.toLocaleString("ru-RU")} MC`;
-
-function Artwork({ skin, large = false }: { skin: Skin; large?: boolean }) {
-  return <div className={`skin-art ${skin.tone} ${large ? "large" : ""}`} aria-label={`${skin.weapon} ${skin.name}`}>
-    <div className="art-orbit"/><div className="art-orbit second"/>
-    <div className="weapon-shape"><i/><b/></div><span className="art-watermark">CS2</span>
-    <small>{skin.weapon}</small>
-  </div>;
-}
-
-export default function HomePage() {
-  const [active, setActive] = useState("Главная");
-  const [query, setQuery] = useState("");
-  const [rarity, setRarity] = useState("Все редкости");
-  const [weapon, setWeapon] = useState("Все оружие");
-  const [sort, setSort] = useState("Популярные");
-  const [sourceId, setSourceId] = useState(2);
-  const [targetId, setTargetId] = useState(4);
-  const [notice, setNotice] = useState("");
-  const [result, setResult] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [online, setOnline] = useState(0);
-  const [feedIndex, setFeedIndex] = useState(0);
-
-  useEffect(() => {
-    const range = () => {
-      const hour = new Date().getHours();
-      return hour >= 8 && hour < 23 ? [1500, 2700] : [700, 1500];
-    };
-    const [min, max] = range();
-    setOnline(Math.floor(min + Math.random() * (max - min + 1)));
-    const timer = window.setInterval(() => {
-      const [low, high] = range();
-      setOnline(previous => {
-        const delta = Math.floor(Math.random() * 31) - 15;
-        return Math.max(low, Math.min(high, previous + delta));
-      });
-    }, 10000);
-    const feedTimer = window.setInterval(() => setFeedIndex(value => value + 1), 9000);
-    return () => { window.clearInterval(timer); window.clearInterval(feedTimer); };
-  }, []);
-
-  const source = skins.find(x => x.id === sourceId) ?? skins[0];
-  const target = skins.find(x => x.id === targetId) ?? skins[1];
-  const chance = Math.max(1, Math.min(95, Math.floor(source.price / target.price * 90)));
-  const items = useMemo(() => {
-    const found = skins.filter(x =>
-      `${x.name} ${x.weapon}`.toLowerCase().includes(query.toLowerCase()) &&
-      (rarity === "Все редкости" || x.rarity === rarity) &&
-      (weapon === "Все оружие" || x.weapon === weapon)
-    );
-    if (sort === "Сначала дороже") found.sort((a,b) => b.price-a.price);
-    if (sort === "Сначала дешевле") found.sort((a,b) => a.price-b.price);
-    if (sort === "По названию") found.sort((a,b) => a.name.localeCompare(b.name));
-    return found;
-  }, [query, rarity, weapon, sort]);
-
-  const activity = [
-    { n: "ShadowFox", from: "AK-47 | Redline", to: "M4A1-S | Printstream", ago: "только что", tone: "silver" },
-    { n: "NightWolf", from: "USP-S | Cortex", to: "AWP | Neo-Noir", ago: "12 сек. назад", tone: "violet" },
-    { n: "KillerX", from: "Glock-18 | Vogue", to: "Karambit | Doppler", ago: "28 сек. назад", tone: "purple" },
-    { n: "Ghost", from: "Desert Eagle | Printstream", to: "AK-47 | Asiimov", ago: "41 сек. назад", tone: "orange" },
-    { n: "ZeroCool", from: "AWP | Asiimov", to: "AK-47 | Vulcan", ago: "1 мин. назад", tone: "blue" },
-  ];
-  const visibleActivity = [...activity.slice(feedIndex % activity.length), ...activity.slice(0, feedIndex % activity.length)];
-  const nav = [{label:"Главная",icon:Home},{label:"Upgrade",icon:ArrowDownUp},{label:"Каталог",icon:Grid2X2},{label:"История",icon:History}];
-
-  function demoUpgrade() {
-    if (busy || sourceId === targetId) return;
-    setBusy(true); setResult(""); setNotice("Идёт локальная демонстрация. Результат не сохраняется.");
-    window.setTimeout(() => {
-      const won = Math.random() * 100 < chance;
-      setResult(won ? "success" : "fail");
-      setNotice(won ? `Результат локального теста: ${target.weapon} | ${target.name}` : "Тестовый результат. Для реальных операций требуется серверная проверка.");
-      setBusy(false);
-    }, 850);
-  }
-
-  const upgrade = <section className="upgrade-panel">
-    <div className="upgrade-topline"><span><Zap size={15}/> UPGRADE WORKSPACE</span><span className="muted">Виртуальные предметы · Демо-режим</span></div>
-    <div className="upgrade-grid">
-      <div className="select-card"><div className="card-overline">01 / ТВОЙ ПРЕДМЕТ</div><Artwork skin={source}/><b>{source.name}</b><span className="skin-sub">{source.weapon} · {source.rarity}</span><div className="item-price">{money(source.price)}</div><select value={sourceId} onChange={e=>{setSourceId(+e.target.value);setNotice("");}}>{skins.map(x=><option key={x.id} value={x.id}>{x.weapon} | {x.name}</option>)}</select></div>
-      <div className="chance-column"><div className={`chance-ring ${busy?"spinning":""}`} style={{background:`conic-gradient(var(--green) 0 ${chance}%,#28342a ${chance}% 100%)`}}><div><b>{chance}<span>%</span></b><small>ШАНС УСПЕХА</small></div></div><div className="arrow-line"><span/><ArrowRight size={20}/></div><span className="chance-note">Расчёт по соотношению<br/>демо-стоимости</span></div>
-      <div className="select-card"><div className="card-overline">02 / ЖЕЛАЕМЫЙ ПРЕДМЕТ</div><Artwork skin={target}/><b>{target.name}</b><span className="skin-sub">{target.weapon} · {target.rarity}</span><div className="item-price">{money(target.price)}</div><select value={targetId} onChange={e=>{setTargetId(+e.target.value);setNotice("");}}>{skins.map(x=><option key={x.id} value={x.id}>{x.weapon} | {x.name}</option>)}</select></div>
-    </div>
-    <div className="upgrade-footer"><div><span className="tiny-label">ТВОЙ БАЛАНС</span><b>2 500 MC</b></div><button className="primary-btn" disabled={busy||sourceId===targetId} onClick={demoUpgrade}>{busy?"Выполняем...":"Попробовать апгрейд"} <ArrowRight size={17}/></button><span className="secure"><ShieldCheck size={15}/> Только демонстрация</span></div>
-    {notice && <div className={`notice ${result==="success"?"success":""}`}>{notice}<button onClick={()=>setNotice("")}>×</button></div>}
-  </section>;
-
-  const card = (skin: Skin) => <button className="skin-tile" key={skin.id} onClick={()=>{setTargetId(skin.id);setActive("Upgrade");setNotice(`${skin.weapon} | ${skin.name} выбран как цель.`);}}>
-    <Artwork skin={skin}/><div className="tile-info"><div><b>{skin.name}</b><small>{skin.weapon} · {skin.rarity}</small></div><strong>{money(skin.price)}</strong></div><div className="tile-bottom"><span>{skin.rarity}</span><span>Выбрать <ArrowRight size={13}/></span></div>
-  </button>;
-
-  return <main className="shell">
-    <aside className="sidebar">
-      <a className="brand" href="#" onClick={()=>setActive("Главная")}><span className="brand-mark">M</span><span>monc<span className="accent">up</span></span></a>
-      <div className="side-label">ПЛАТФОРМА</div><nav className="nav-list">{nav.map(({label,icon:Icon})=><button key={label} onClick={()=>{setActive(label);setNotice("");}} className={`nav-item ${active===label?"active":""}`}><Icon size={18}/><span>{label}</span>{label==="Upgrade"&&<span className="nav-dot"/>}</button>)}</nav>
-      <div className="side-label second">АККАУНТ</div>
-      <button className={`nav-item ${active==="Профиль"?"active":""}`} onClick={()=>setActive("Профиль")}><UserRound size={18}/><span>Профиль</span></button>
-      <button className="nav-item" onClick={()=>setNotice("Баланс MC пока демонстрационный.")}><Wallet size={18}/><span>Мои очки</span></button>
-      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={17}/></div><b>Нужна помощь?</b><p>Ответы на вопросы о MoncUp</p><button onClick={()=>setNotice("Центр поддержки появится позже.")}>Центр поддержки <ArrowRight size={14}/></button></div><div className="user-mini"><div className="avatar">G</div><div><b>Guest user</b><span>Демо-профиль</span></div><ChevronDown size={16}/></div></div>
-    </aside>
-    <section className="main-area">
-      <header className="topbar"><div className="breadcrumbs">MoncUp <span>/</span> {active}</div><div className="top-actions"><div className="online-widget"><span className="online-indicator"/><div className="online-info"><b>{online.toLocaleString("ru-RU")}</b><span>ОНЛАЙН</span></div></div><div className="points"><span className="coin">M</span><b>2 500</b><span>MC</span></div><button className="icon-btn" onClick={()=>setNotice("Новых уведомлений нет.")}><Bell size={18}/></button><div className="top-avatar">G</div><button className="login-btn" onClick={()=>setNotice("Email и Google авторизация будут подключены на backend-этапе.")}>Войти <ArrowRight size={15}/></button></div></header>
-      <div className="content">
-        {active==="Главная" && <>
-          <section className="hero"><div className="hero-copy"><div className="eyebrow"><span className="pulse"/> CS2 SKIN PLATFORM</div><h1>Твой следующий<br/><span>уровень.</span></h1><p>Исследуй коллекции CS2, находи любимые скины и тестируй механику апгрейда в безопасном демо-режиме.</p><div className="hero-buttons"><button className="primary-btn" onClick={()=>setActive("Upgrade")}>Начать апгрейд <ArrowRight size={17}/></button><button className="secondary-btn" onClick={()=>setActive("Каталог")}>Открыть каталог</button></div><div className="hero-stats"><div><b>12</b><span>предметов в демо-каталоге</span></div><i/><div><b>24/7</b><span>доступ к платформе</span></div></div></div><div className="hero-art"><div className="art-glow"/><div className="art-tag"><Sparkles size={14}/> FEATURED SKIN</div><Artwork skin={skins[0]} large/><div className="art-caption"><span>AWP</span><b>Dragon Lore</b><small>Тайное · Снайперская винтовка</small></div><div className="float-chip"><Flame size={15}/> FEATURED</div></div></section>
-          <section className="section-head"><div><div className="eyebrow">TRY YOUR LUCK</div><h2>Upgrade simulator</h2><p>Выбери предмет и посмотри, как устроена механика апгрейда.</p></div><span className="demo-label"><span/> ДЕМО-РЕЖИМ</span></section>{upgrade}
-          <section className="activity-section">
-            <div className="section-head catalog-heading"><div><div className="eyebrow">LIVE ACTIVITY</div><h2>Последние события</h2><p>Автоматически обновляемая демонстрационная лента активности.</p></div><span className="activity-live"><i/> LIVE</span></div>
-            <div className="activity-list">{visibleActivity.map((event, index) => <div className="activity-row" key={`${event.n}-${index}`}><div className="activity-avatar">{event.n.slice(0,1)}</div><div className="activity-user"><b>{event.n}</b><span>{event.ago}</span></div><div className="activity-items"><span>{event.from}</span><ArrowRight size={14}/><strong>{event.to}</strong></div><span className="activity-status">Событие</span></div>)}</div>
-          </section>
-          <section className="catalog-section"><div className="section-head catalog-heading"><div><div className="eyebrow">EXPLORE ITEMS</div><h2>Популярные предметы</h2></div><button className="text-link" onClick={()=>setActive("Каталог")}>Весь каталог <ArrowRight size={16}/></button></div><div className="skin-grid">{skins.slice(0,4).map(card)}</div></section>
-        </>}
-        {active==="Upgrade" && <><div className="page-intro"><div className="eyebrow">UPGRADE WORKSPACE</div><h1>Апгрейд предметов</h1><p>Выбери исходный и целевой предмет. Вероятность зависит от их демонстрационной стоимости.</p></div>{upgrade}<div className="info-strip"><ShieldCheck size={17}/>Демо-режим: результат работает только в браузере и не влияет на аккаунт или реальные предметы.</div></>}
-        {active==="Каталог" && <><div className="page-intro"><div className="eyebrow">CS2 COLLECTION</div><h1>Каталог предметов</h1><p>Ищи предметы, фильтруй коллекцию и выбирай цель для симуляции апгрейда.</p></div><div className="catalog-toolbar"><label className="searchbox"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Название или тип оружия..."/>{query&&<button onClick={()=>setQuery("")}><X size={14}/></button>}</label><select className="sort-select" value={rarity} onChange={e=>setRarity(e.target.value)}><option>Все редкости</option><option>Тайное</option><option>Засекреченное</option></select><select className="sort-select" value={weapon} onChange={e=>setWeapon(e.target.value)}><option>Все оружие</option><option>AK-47</option><option>AWP</option><option>M4A1-S</option><option>Glock-18</option><option>Karambit</option></select><select className="sort-select" value={sort} onChange={e=>setSort(e.target.value)}><option>Популярные</option><option>Сначала дороже</option><option>Сначала дешевле</option><option>По названию</option></select></div><div className="catalog-count"><span>Найдено предметов: <b>{items.length}</b></span><span>ДЕМО-ДАННЫЕ · ЦЕНЫ В MC</span></div><div className="skin-grid full-grid">{items.map(card)}</div>{items.length===0&&<div className="empty-state"><b>Ничего не найдено</b><span>Измени запрос или фильтры.</span><button className="secondary-btn" onClick={()=>{setQuery("");setRarity("Все редкости");setWeapon("Все оружие");}}>Сбросить фильтры</button></div>}</>}
-        {active==="История" && <><div className="page-intro"><div className="eyebrow">ACTIVITY</div><h1>История операций</h1><p>Здесь появится история апгрейдов после подключения базы данных.</p></div><div className="empty-state"><History size={30}/><b>История пока пуста</b><span>Демо-операции не сохраняются после обновления страницы.</span><button className="primary-btn" onClick={()=>setActive("Upgrade")}>Перейти к апгрейду <ArrowRight size={15}/></button></div></>}
-        {active==="Профиль" && <><div className="page-intro"><div className="eyebrow">ACCOUNT</div><h1>Профиль пользователя</h1><p>Гостевой профиль. Регистрация и синхронизация данных появятся после подключения backend.</p></div><div className="profile-card"><div className="profile-avatar">G</div><div><b>Guest user</b><span>Демо-профиль</span></div><strong>2 500 MC</strong></div></>}
-        <footer><span>© 2026 MONCUP</span><span>DEMO BUILD 0.2.0</span><span>Виртуальная симуляция · Нет реальных транзакций</span></footer>
-      </div>
-    </section>
-  </main>;
+export default function HomePage(){
+ const [page,setPage]=useState("Главная"),[balance,setBalance]=useState(2500),[inventory,setInventory]=useState<Owned[]>(initial),[history,setHistory]=useState<Log[]>([]),[user,setUser]=useState("Player"),[loaded,setLoaded]=useState(false);
+ const [sourceUid,setSourceUid]=useState(""),[targetId,setTargetId]=useState("7"),[busy,setBusy]=useState(false),[result,setResult]=useState<Log|null>(null),[toast,setToast]=useState("");
+ const [search,setSearch]=useState(""),[filter,setFilter]=useState("Все"),[sort,setSort]=useState("price");
+ useEffect(()=>{try{const raw=localStorage.getItem("moncup-onefile");if(raw){const d=JSON.parse(raw);if(typeof d.balance==="number")setBalance(d.balance);if(Array.isArray(d.inventory))setInventory(d.inventory);if(Array.isArray(d.history))setHistory(d.history);if(typeof d.user==="string")setUser(d.user)}}catch{}setLoaded(true)},[]);
+ useEffect(()=>{if(loaded)localStorage.setItem("moncup-onefile",JSON.stringify({balance,inventory,history,user}))},[loaded,balance,inventory,history,user]);
+ const source=inventory.find(x=>x.uid===sourceUid)||null,target=ITEMS.find(x=>x.id===targetId)||ITEMS[6];
+ const chance=source?Math.max(1,Math.min(95,source.price/target.price*90)):0;
+ const catalog=useMemo(()=>ITEMS.filter(x=>(filter==="Все"||x.rarity===filter)&&x.name.toLowerCase().includes(search.toLowerCase())).sort((a,b)=>sort==="name"?a.name.localeCompare(b.name):a.price-b.price),[filter,search,sort]);
+ function note(s:string){setToast(s);window.setTimeout(()=>setToast(""),2400)}
+ function add(item:Item){if(balance<item.price)return note("Недостаточно MC для покупки");setBalance(v=>v-item.price);setInventory(v=>[{...item,uid:id()},...v]);note(`Куплено: ${item.name} · списано ${fmt(item.price)}`)}
+ function upgrade(){if(!source)return note("Выбери исходный предмет");if(target.price<=source.price)return note("Целевой предмет должен быть дороже");if(busy)return;const p=chance;setBusy(true);setResult(null);window.setTimeout(()=>{const success=Math.random()*100<p;const log:Log={id:id(),date:new Date().toLocaleString("ru-RU"),from:source.name,to:target.name,chance:p,success};setInventory(v=>{const next=v.filter(x=>x.uid!==source.uid);if(success)next.unshift({...target,uid:id()});return next});setHistory(v=>[log,...v].slice(0,100));setResult(log);setSourceUid("");setBusy(false);note(success?"Успех! Предмет добавлен в инвентарь":"Неудача. Исходный предмет потерян")},1400)}
+ function reset(){if(!confirm("Сбросить демо-профиль, баланс, предметы и историю?"))return;setBalance(2500);setInventory(initial);setHistory([]);setUser("Player");setSourceUid("");setResult(null);note("Демо-профиль сброшен")}
+ const nav=["Главная","Upgrade","Каталог","Инвентарь","История","Профиль"];
+ const card=(item:Item,action?:()=>void,button="КУПИТЬ ЗА MC")=><article className="item" key={item.id}><div className="art" style={{background:`radial-gradient(circle at 30% 20%,${item.color},#182019 75%)`}}><span>◆</span></div><small style={{color:rarityColor[item.rarity]}}>{item.rarity}</small><b>{item.name}</b><strong>{fmt(item.price)}</strong>{action&&<button className="sub" onClick={action}>{button}</button>}</article>;
+ return <main className="app"><style jsx global>{`
+ @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');*{box-sizing:border-box}body{margin:0;background:#090d0a;color:#edf3ec;font-family:Inter,Arial,sans-serif}button,input,select{font:inherit}button{cursor:pointer}.app{min-height:100vh;background:radial-gradient(ellipse at 70% -15%,#20351e,transparent 38%),#090d0a}.layout{display:flex;min-height:100vh}.side{width:220px;flex-shrink:0;background:#0d130e;border-right:1px solid #222d23;padding:25px 15px;display:flex;flex-direction:column}.logo{font-size:25px;font-weight:900;letter-spacing:-1.5px;margin:4px 12px 35px}.logo i{color:#b4f477;font-style:normal}.navlabel,.eyebrow{font-size:10px;letter-spacing:1.7px;color:#a8e96a;font-weight:800}.navlabel{color:#697568;margin:0 12px 12px}.nav{display:block;width:100%;text-align:left;padding:12px;border:0;border-radius:8px;background:transparent;color:#89968a;font-size:13px;font-weight:600;margin:2px 0}.nav.active,.nav:hover{background:#1b291a;co
+ `}</style>
+ <div className="layout"><aside className="side"><div className="logo">MONC<i>UP</i></div><div className="navlabel">МЕНЮ</div><div className="navlist">{nav.map((n,i)=><button key={n} className={`nav ${page===n?"active":""}`} onClick={()=>setPage(n)}>{["⌂","↗","▦","▤","◷","◉"][i]}　{n}</button>)}</div><div className="sidefoot">MONCUP DEMO BUILD<br/>Виртуальные очки MC не имеют денежной стоимости.</div></aside>
+ <section className="main"><header className="top"><span className="muted">Платформа / <b style={{color:"#e8eee6"}}>{page}</b></span><div><span className="balance">◆ {fmt(balance)}</span><button className="user" onClick={()=>setPage("Профиль")}>◉ {user}</button></div></header><div className="content">
+ {page==="Главная"&&<><section className="hero"><div className="eyebrow">CS2 ITEM UPGRADE PLATFORM</div><h1>ТВОЙ ИНВЕНТАРЬ.<br/><span className="green">ТВОИ ПРАВИЛА.</span></h1><p className="muted">Выбирай предметы, рассчитывай вероятность и улучшай свой демо-инвентарь.</p><button className="btn" onClick={()=>setPage("Upgrade")}>ОТКРЫТЬ UPGRADE ↗</button></section><div className="stats"><div className="stat"><small>БАЛАНС</small><strong>{fmt(balance)}</strong></div><div className="stat"><small>ПРЕДМЕТОВ</small><strong>{inventory.length}</strong></div><div className="stat"><small>ПОПЫТОК</small><strong>{history.length}</strong></div></div><div className="head"><h2>Популярные предметы</h2><button className="sub" style={{width:"auto",margin:0}} onClick={()=>setPage("Каталог")}>ВЕСЬ КАТАЛОГ →</button></div><div className="grid">{ITEMS.slice(0,4).map(x=>card(x,()=>add(x)))}</div><div className="notice">Демо-режим: данные сохраняются только в этом браузере. Это не реальные аккаунты, предметы
+ {page==="Upgrade"&&<><div className="eyebrow">ПРОВЕРЬ СВОЮ УДАЧУ</div><h1>UPGRADE</h1><p className="muted">Выбери исходный предмет и цель из каталога.</p><div className="upgradegrid"><section className="panel"><div className="eyebrow">01 / ТВОЙ ПРЕДМЕТ</div><div className="pick">{source?<><div className="art" style={{background:source.color}}>◆</div><b>{source.name}</b><strong>{fmt(source.price)}</strong></>:<>＋<b>Выбери предмет ниже</b></>}</div><div className="grid" style={{gridTemplateColumns:"repeat(2,minmax(0,1fr))",marginTop:12}}>{inventory.map(x=><button key={x.uid} className="item" style={{textAlign:"left",borderColor:sourceUid===x.uid?"#b5f477":"#263127"}} onClick={()=>setSourceUid(x.uid)}><div className="art" style={{background:x.color}}>◆</div><b>{x.name}</b><strong>{fmt(x.price)}</strong></button>)}</div></section><section className="panel"><div className="eyebrow">02 / ЖЕЛАЕМЫЙ ПРЕДМЕТ</div><div className="pick"><div className="art" style={{background:target.color,width:1
+ {page==="Каталог"&&<><div className="eyebrow">ВСЕ ДОСТУПНЫЕ ПРЕДМЕТЫ</div><h1>КАТАЛОГ</h1><div className="filters"><input className="field" placeholder="Поиск предмета..." value={search} onChange={e=>setSearch(e.target.value)}/><select className="field" value={filter} onChange={e=>setFilter(e.target.value)}>{["Все",...Object.keys(rarityColor)].map(x=><option key={x}>{x}</option>)}</select><select className="field" value={sort} onChange={e=>setSort(e.target.value)}><option value="price">Сначала дешевле</option><option value="name">По названию</option></select></div><div className="grid">{catalog.map(x=>card(x,()=>add(x)))}</div>{!catalog.length&&<div className="empty">Ничего не найдено</div>}</>}
+ {page==="Инвентарь"&&<><div className="eyebrow">ТВОИ ПРЕДМЕТЫ</div><h1>ИНВЕНТАРЬ</h1><p className="muted">Всего предметов: {inventory.length}</p><div className="grid">{inventory.map(x=><article className="item" key={x.uid}><div className="art" style={{background:x.color}}>◆</div><small style={{color:rarityColor[x.rarity]}}>{x.rarity}</small><b>{x.name}</b><strong>{fmt(x.price)}</strong><button className="sub" onClick={()=>{setSourceUid(x.uid);setPage("Upgrade")}}>ВЫБРАТЬ ДЛЯ UPGRADE</button></article>)}</div>{!inventory.length&&<div className="empty">Инвентарь пуст. Добавь предметы из каталога.</div>}</>}
+ {page==="История"&&<><div className="eyebrow">ЖУРНАЛ ОПЕРАЦИЙ</div><h1>ИСТОРИЯ</h1><section className="panel" style={{padding:0,marginTop:18}}><div className="historyrow" style={{color:"#879387",fontWeight:800}}><span>ИСХОДНЫЙ</span><span>ЦЕЛЬ</span><span>ШАНС</span><span>РЕЗУЛЬТАТ</span></div>{history.map(x=><div className="historyrow" key={x.id}><span>{x.from}</span><span>{x.to}</span><span>{x.chance.toFixed(1)}%</span><span style={{color:x.success?"#b5f477":"#f08d84"}}>{x.success?"УСПЕХ":"НЕУДАЧА"}</span></div>)}{!history.length&&<div className="empty">История пока пуста.</div>}</section></>}
+ {page==="Профиль"&&<><div className="eyebrow">ЛИЧНЫЙ КАБИНЕТ</div><h1>ПРОФИЛЬ</h1><section className="panel profile"><div style={{fontSize:38}}>◉</div><small className="muted">ИМЯ ПОЛЬЗОВАТЕЛЯ</small><input className="field" value={user} maxLength={20} onChange={e=>setUser(e.target.value)}/><div className="stats"><div className="stat"><small>БАЛАНС</small><strong>{fmt(balance)}</strong></div><div className="stat"><small>ПРЕДМЕТЫ</small><strong>{inventory.length}</strong></div><div className="stat"><small>ПОПЫТКИ</small><strong>{history.length}</strong></div></div><button className="btn danger" onClick={reset}>СБРОСИТЬ ДЕМО-ПРОФИЛЬ</button><div className="notice">Регистрация, общая база пользователей и серверная защита пока не подключены. Данные профиля локальные.</div></section></>}
+ </div></section></div>{toast&&<div className="toast">{toast}</div>}</main>
 }
