@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowDownUp, ArrowRight, Bell, ChevronDown, CircleHelp, Flame, Grid2X2, History, Home, Search, ShieldCheck, Sparkles, UserRound, Wallet, Zap, X } from "lucide-react";
 
 type Skin = { id: number; name: string; weapon: string; rarity: string; price: number; tone: string };
