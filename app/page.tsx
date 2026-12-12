@@ -3,7 +3,7 @@ import React,{useEffect,useMemo,useState} from "react";
 
 type Item={id:string;name:string;type:string;rarity:string;price:number;color:string};
 type Owned=Item&{uid:string};
-type Log={id:string;date:string;from:string;to:string;chance:number;success:boolean};
+type Log={id:string;date:string;from:string;to:string;chance:number;success:boolean;roll?:number};
 const ITEMS:Item[]=[
 {id:"1",name:"AK-47 | Slate",type:"Rifle",rarity:"Restricted",price:420,color:"#68717d"},
 {id:"2",name:"AWP | Atheris",type:"Sniper",rarity:"Restricted",price:560,color:"#42a875"},
@@ -27,6 +27,7 @@ export default function HomePage(){
  const [sourceUid,setSourceUid]=useState(""),[targetId,setTargetId]=useState("7"),[busy,setBusy]=useState(false),[result,setResult]=useState<Log|null>(null),[toast,setToast]=useState("");
  const [search,setSearch]=useState(""),[filter,setFilter]=useState("Все"),[sort,setSort]=useState("price");
  const [targetSearch,setTargetSearch]=useState(""),[targetFilter,setTargetFilter]=useState("Все");
+ const [ringRotation,setRingRotation]=useState(0);
  useEffect(()=>{try{const raw=localStorage.getItem("moncup-onefile");if(raw){const d=JSON.parse(raw);if(typeof d.balance==="number")setBalance(d.balance);if(Array.isArray(d.inventory))setInventory(d.inventory);if(Array.isArray(d.history))setHistory(d.history);if(typeof d.user==="string")setUser(d.user)}}catch{}setLoaded(true)},[]);
  useEffect(()=>{if(loaded)localStorage.setItem("moncup-onefile",JSON.stringify({balance,inventory,history,user}))},[loaded,balance,inventory,history,user]);
  const source=inventory.find(x=>x.uid===sourceUid)||null,target=ITEMS.find(x=>x.id===targetId)||ITEMS[6];
@@ -36,7 +37,39 @@ export default function HomePage(){
  const multiplier=source&&source.price>0?target.price/source.price:0;
  function note(s:string){setToast(s);window.setTimeout(()=>setToast(""),2400)}
  function add(item:Item){if(balance<item.price)return note("Недостаточно MC для покупки");setBalance(v=>v-item.price);setInventory(v=>[{...item,uid:id()},...v]);note(`Куплено: ${item.name} · списано ${fmt(item.price)}`)}
- function upgrade(){if(!source)return note("Выбери исходный предмет");if(target.price<=source.price)return note("Целевой предмет должен быть дороже");if(busy)return;const p=chance;const chosenSource=source;const chosenTarget=target;const success=Math.random()*100<p;const log:Log={id:id(),date:new Date().toLocaleString("ru-RU"),from:chosenSource.name,to:chosenTarget.name,chance:p,success};setBusy(true);setResult(null);note("Апгрейд запущен. Дождись остановки индикатора.");window.setTimeout(()=>{setInventory(v=>{const next=v.filter(x=>x.uid!==chosenSource.uid);if(success)next.unshift({...chosenTarget,uid:id()});return next});setHistory(v=>[log,...v].slice(0,100));setResult(log);setSourceUid("");setBusy(false);note(success?"Успех! Предмет добавлен в демо-инвентарь":"Неудача. Исходный демо-предмет потерян")},3200)}
+ function upgrade(){
+  if(!source)return note("Выбери исходный предмет");
+  if(target.price<=source.price)return note("Целевой предмет должен быть дороже");
+  if(busy)return;
+  const p=chance;
+  const chosenSource=source;
+  const chosenTarget=target;
+  // Выбираем конкретную точку на кольце. Зелёный сектор занимает первые p процентов,
+  // серый — оставшуюся часть. Стрелка остаётся неподвижной сверху.
+  const success=Math.random()*100<p;
+  const margin=Math.min(1.5,Math.max(.15,p/8),(100-p)/8);
+  const roll=success
+    ? Math.random()*Math.max(.01,p-2*margin)+margin
+    : p+margin+Math.random()*Math.max(.01,100-p-2*margin);
+  const targetAngle=(360-roll*3.6)%360;
+  const currentMod=((ringRotation%360)+360)%360;
+  const extraTurn=720;
+  const delta=(targetAngle-currentMod+360)%360;
+  const finalRotation=ringRotation+extraTurn+delta;
+  const log:Log={id:id(),date:new Date().toLocaleString("ru-RU"),from:chosenSource.name,to:chosenTarget.name,chance:p,success,roll};
+  setBusy(true);
+  setResult(null);
+  note("Апгрейд запущен. Следи за стрелкой.");
+  window.requestAnimationFrame(()=>setRingRotation(finalRotation));
+  window.setTimeout(()=>{
+    setInventory(v=>{const next=v.filter(x=>x.uid!==chosenSource.uid);if(success)next.unshift({...chosenTarget,uid:id()});return next});
+    setHistory(v=>[log,...v].slice(0,100));
+    setResult(log);
+    setSourceUid("");
+    setBusy(false);
+    note(success?"Успех! Предмет добавлен в демо-инвентарь":"Неудача. Исходный демо-предмет потерян");
+  },4400);
+ }
  function reset(){if(!confirm("Сбросить демо-профиль, баланс, предметы и историю?"))return;setBalance(2500);setInventory(initial);setHistory([]);setUser("Player");setSourceUid("");setResult(null);note("Демо-профиль сброшен")}
  const nav=["Главная","Upgrade","Каталог","Инвентарь","История","Профиль"];
  const card=(item:Item,action?:()=>void,button="КУПИТЬ ЗА MC")=><article className="item" key={item.id}><div className="art" style={{background:`radial-gradient(circle at 30% 20%,${item.color},#182019 75%)`}}><span>◆</span></div><small style={{color:rarityColor[item.rarity]}}>{item.rarity}</small><b>{item.name}</b><strong>{fmt(item.price)}</strong>{action&&<button className="sub" onClick={action}>{button}</button>}</article>;
@@ -47,7 +80,7 @@ export default function HomePage(){
 .chance-top{margin:18px 0 16px;padding:20px 24px;text-align:center;background:linear-gradient(180deg,#141d14,#101610)}.chance-top-heading{display:flex;justify-content:space-between;gap:12px;color:#8f9b8e;font-size:9px;font-weight:900;letter-spacing:1px}.chance-ring-wrap{display:flex;justify-content:center;padding:18px 0 14px}.chance-ring{width:174px;height:174px;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 35px #a9ed6718}.chance-ring-inner{width:145px;height:145px;border-radius:50%;background:#101710;border:1px solid #334333;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}.chance-ring-inner strong{font-size:35px;color:#b5f477;font-weight:900}.chance-ring-inner small{font-size:8px;letter-spacing:1.3px;color:#8f9b8e;font-weight:800}.chance-summary{max-width:680px;margin:0 auto;display:grid;grid-template-columns:1fr 40px 1fr;align-items:center;gap:12px}.chance-summary>div:not(.chance-arrow){display:flex;flex-direction:column;gap:5px;padding:11px;background:#0d140f;border:1px solid #293629;border-radius:8px;min-width:0}.chance-summary span,.chance-summary small{font-size:9px;color:#899588}.chance-summary b{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chance-summary small{color:#b5f477}.chance-arrow{color:#b5f477;font-size:23px}.chance-actions{max-width:360px;margin:15px auto 0}.chance-actions .launch-upgrade{width:100%}.chance-top .demo-caption{margin-bottom:0}
 .profile{max-width:560px}.profile input{margin:10px 0}.profile h2{margin:9px 0 18px}@media(max-width:900px){.grid{grid-template-columns:repeat(3,1fr)}.side{width:185px}.content{padding:22px}}@media(max-width:650px){.layout{display:block}.side{width:100%;padding:12px;display:block;border:0;border-bottom:1px solid #263027}.logo{margin:3px 8px 12px}.navlabel,.sidefoot{display:none}.navlist{display:flex;overflow:auto;gap:4px}.nav{white-space:nowrap;width:auto;padding:9px}.top{height:58px;padding:0 13px}.content{padding:15px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.upgradegrid{grid-template-columns:1fr}.hero{padding:23px}.hero h1{font-size:29px}.stats{gap:7px}.stat{padding:11px}.stat strong{font-size:16px}.historyrow{grid-template-columns:1fr 1fr}.balance,.user{font-size:10px;padding:8px}}
 
-.chance-ring-wrap{position:relative;width:100%;min-height:214px;align-items:center}.chance-ring{position:relative;z-index:1;transform:rotate(0deg);will-change:transform}.chance-ring-wrap.is-rolling .chance-ring{animation:ringSlowSpin 3.2s cubic-bezier(.12,.72,.12,1) forwards;box-shadow:0 0 42px #b5f47735}.ring-pointer{position:absolute;z-index:3;top:13px;left:calc(50% - 2px);width:4px;height:20px;border-radius:4px;background:#efffdc;box-shadow:0 0 12px #b5f477;transform-origin:2px 94px;opacity:0}.ring-orbit{position:absolute;width:190px;height:190px;border:1px solid #b5f47722;border-radius:50%;opacity:0}.is-rolling .ring-pointer{opacity:1;animation:pointerSlowSpin 3.2s cubic-bezier(.12,.72,.12,1) forwards}.is-rolling .ring-orbit{opacity:1;animation:orbitPulse 1s ease-in-out infinite}.is-rolling .chance-ring-inner{box-shadow:inset 0 0 24px #b5f47718}.launch-upgrade{transition:filter .2s,transform .2s}.launch-upgrade:not(:disabled):hover{filter:brightness(1.08);transform:translateY(-1px)}.is-rolling .chance-ring-inner small{color:#b5f477;animation:labelBlink .8s ease-in-out infinite alternate}@keyframes ringSlowSpin{0%{transform:rotate(0deg)}45%{transform:rotate(900deg)}75%{transform:rotate(1260deg)}100%{transform:rotate(1440deg)}}@keyframes pointerSlowSpin{0%{transform:rotate(0deg)}45%{transform:rotate(900deg)}75%{transform:rotate(1260deg)}100%{transform:rotate(1440deg)}}@keyframes orbitPulse{0%,100%{transform:scale(.97);box-shadow:0 0 0 0 #b5f47710}50%{transform:scale(1.04);box-shadow:0 0 22px 2px #b5f47722}}@keyframes labelBlink{from{opacity:.55}to{opacity:1}}
+.chance-ring-wrap{position:relative;width:100%;min-height:214px;align-items:center}.chance-ring{position:relative;z-index:1;will-change:transform;transition:none}.chance-ring-wrap.is-rolling .chance-ring{transition:transform 4.2s cubic-bezier(.08,.72,.12,1);box-shadow:0 0 42px #b5f47735}.ring-pointer{position:absolute;z-index:4;top:11px;left:calc(50% - 7px);width:14px;height:25px;clip-path:polygon(50% 100%,0 0,100% 0);background:#efffdc;filter:drop-shadow(0 0 7px #b5f477);opacity:1}.ring-orbit{position:absolute;width:190px;height:190px;border:1px solid #b5f47722;border-radius:50%;opacity:0}.is-rolling .ring-orbit{opacity:1;animation:orbitPulse 1s ease-in-out infinite}.is-rolling .chance-ring-inner{box-shadow:inset 0 0 24px #b5f47718}.launch-upgrade{transition:filter .2s,transform .2s}.launch-upgrade:not(:disabled):hover{filter:brightness(1.08);transform:translateY(-1px)}.is-rolling .chance-ring-inner small{color:#b5f477;animation:labelBlink .8s ease-in-out infinite alternate}@keyframes orbitPulse{0%,100%{transform:scale(.97);box-shadow:0 0 0 0 #b5f47710}50%{transform:scale(1.04);box-shadow:0 0 22px 2px #b5f47722}}@keyframes labelBlink{from{opacity:.55}to{opacity:1}}
  `}</style>
  <div className="layout"><aside className="side"><div className="logo">MONC<i>UP</i></div><div className="navlabel">МЕНЮ</div><div className="navlist">{nav.map((n,i)=><button key={n} className={`nav ${page===n?"active":""}`} onClick={()=>setPage(n)}>{["⌂","↗","▦","▤","◷","◉"][i]}　{n}</button>)}</div><div className="sidefoot">MONCUP DEMO BUILD<br/>Виртуальные очки MC не имеют денежной стоимости.</div></aside>
  <section className="main"><header className="top"><span className="muted">Платформа / <b style={{color:"#e8eee6"}}>{page}</b></span><div><span className="balance">◆ {fmt(balance)}</span><button className="user" onClick={()=>setPage("Профиль")}>◉ {user}</button></div></header><div className="content">
@@ -55,11 +88,11 @@ export default function HomePage(){
  {page==="Upgrade"&&<><div className="eyebrow">ПРОВЕРЬ СВОЮ УДАЧУ</div><h1>UPGRADE</h1><p className="muted">Сначала оцени шанс улучшения, затем выбери исходный и целевой предметы ниже.</p>
  <section className="chance-top panel">
    <div className="chance-top-heading"><span>ВЕРОЯТНОСТЬ УСПЕХА</span><span>МНОЖИТЕЛЬ x{multiplier.toFixed(2)}</span></div>
-   <div className={`chance-ring-wrap ${busy?"is-rolling":""}`}><div className="chance-ring" style={{background:`conic-gradient(#b5f477 ${chance}%,#737b75 ${chance}% 100%)`}}><div className="chance-ring-inner"><strong>{source?chance.toFixed(1):"0.0"}%</strong><small>{busy?"ОПРЕДЕЛЯЕМ РЕЗУЛЬТАТ":"ШАНС УСПЕХА"}</small></div></div><span className="ring-pointer"/><span className="ring-orbit"/></div>
+   <div className={`chance-ring-wrap ${busy?"is-rolling":""}`}><div className="chance-ring" style={{background:`conic-gradient(#b5f477 0% ${chance}%,#737b75 ${chance}% 100%)`,transform:`rotate(${ringRotation}deg)`}}><div className="chance-ring-inner"><strong>{source?chance.toFixed(1):"0.0"}%</strong><small>{busy?"ИДЁТ ПРОКРУТКА":"ШАНС УСПЕХА"}</small></div></div><span className="ring-pointer"/><span className="ring-orbit"/></div>
    <div className="chance-summary"><div><span>Исходный предмет</span><b>{source?source.name:"Не выбран"}</b><small>{source?fmt(source.price):"Выбери предмет ниже"}</small></div><div className="chance-arrow">→</div><div><span>Целевой предмет</span><b>{target.name}</b><small>{fmt(target.price)}</small></div></div>
    <div className="chance-actions"><button className="btn launch-upgrade" disabled={!source||busy||target.price<=source.price} onClick={upgrade}>{busy?"ИДЁТ ПРОКРУТКА...":"ЗАПУСТИТЬ UPGRADE ↗"}</button></div>
    <p className="muted demo-caption">{busy?"Индикатор вращается и постепенно замедляется. Не закрывай страницу до результата.":"Вероятность рассчитана по демонстрационной формуле. Результат не влияет на реальные предметы Steam."}</p>
-   {result&&<div className={`result-box ${result.success?"win":"lose"}`}><b>{result.success?"АПГРЕЙД УСПЕШЕН":"АПГРЕЙД НЕ УДАЛСЯ"}</b><span>{result.from} → {result.to}</span><small>Шанс при запуске: {result.chance.toFixed(1)}%</small></div>}
+   {result&&<div className={`result-box ${result.success?"win":"lose"}`}><b>{result.success?"АПГРЕЙД УСПЕШЕН":"АПГРЕЙД НЕ УДАЛСЯ"}</b><span>{result.from} → {result.to}</span><small>Шанс: {result.chance.toFixed(1)}% · Выпало: {result.roll?.toFixed(1) ?? "—"}</small></div>}
  </section>
  <div className="upgradegrid"><section className="panel"><div className="eyebrow">01 / ТВОЙ ПРЕДМЕТ</div><div className="pick">{source?<><div className="art" style={{background:source.color}}>◆</div><b>{source.name}</b><strong>{fmt(source.price)}</strong></>:<>＋<b>Выбери предмет ниже</b><span className="muted">Предмет будет использован в демо-попытке</span></>}</div><div className="picker-head"><b>ТВОЙ ИНВЕНТАРЬ</b><span className="muted">{inventory.length} предметов</span></div><div className="grid select-grid" style={{gridTemplateColumns:"repeat(2,minmax(0,1fr))"}}>{inventory.map(x=><button key={x.uid} className="item selectable" style={{textAlign:"left",borderColor:sourceUid===x.uid?"#b5f477":"#263127"}} onClick={()=>{setSourceUid(x.uid);setResult(null)}}><div className="art" style={{background:`radial-gradient(circle at 30% 20%,${x.color},#182019 75%)`}}>◆</div><small style={{color:rarityColor[x.rarity]}}>{x.rarity}</small><b>{x.name}</b><strong>{fmt(x.price)}</strong>{sourceUid===x.uid&&<em>ВЫБРАНО</em>}</button>)}</div>{!inventory.length&&<div className="empty">Инвентарь пуст. Добавь предметы в каталоге.</div>}</section>
  <section className="panel"><div className="eyebrow">02 / ЖЕЛАЕМЫЙ ПРЕДМЕТ</div><div className="pick target-preview"><div className="art" style={{background:`radial-gradient(circle at 30% 20%,${target.color},#182019 75%)`,width:180}}>◆</div><b>{target.name}</b><strong>{fmt(target.price)}</strong><span className="muted">x{multiplier.toFixed(2)} к стоимости исходного предмета</span></div><div className="picker-head"><b>ВЫБЕРИ ЦЕЛЬ</b><span className="muted">Только предметы дороже исходного</span></div><div className="filters compact-filters"><input className="field" placeholder="Поиск скина..." value={targetSearch} onChange={e=>setTargetSearch(e.target.value)}/><select className="field" value={targetFilter} onChange={e=>setTargetFilter(e.target.value)}>{["Все",...Object.keys(rarityColor)].map(x=><option key={x}>{x}</option>)}</select></div><div className="target-list">{targetCatalog.map(x=><button key={x.id} className={`target-option ${targetId===x.id?"chosen":""}`} onClick={()=>{setTargetId(x.id);setResult(null)}}><span className="target-swatch" style={{background:`radial-gradient(circle at 30% 20%,${x.color},#182019 75%)`}}>◆</span><span className="target-name"><b>{x.name}</b><small style={{color:rarityColor[x.rarity]}}>{x.rarity}</small></span><strong>{fmt(x.price)}</strong></button>)}{!targetCatalog.length&&<div className="empty">Нет подходящих предметов. Выбери исходный скин меньшей стоимости.</div>}</div></section></div></>}
